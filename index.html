@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Voltage Multiplier: Tripler — ECE Laboratory Bench</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <main class="stage-frame">
+      <svg
+        id="stage-svg"
+        viewBox="0 0 1920 1080"
+        preserveAspectRatio="xMidYMid meet"
+        xmlns="http://www.w3.org/2000/svg"
+        aria-label="Interactive ECE laboratory workbench visualization of a three-diode, three-capacitor voltage tripler"
+      ></svg>
+
+      <!-- Interactive Component Inspector (outside SVG so never baked into video export) -->
+      <aside id="inspector-card" class="inspector-card hidden" aria-live="polite">
+        <div class="inspector-header">
+          <span id="inspector-title" class="inspector-title">Component</span>
+          <button id="inspector-close" class="icon-btn" type="button" title="Close inspector">×</button>
+        </div>
+        <p id="inspector-role" class="inspector-role"></p>
+        <div id="inspector-metrics" class="inspector-metrics"></div>
+        <div class="inspector-actions">
+          <button id="inspector-focus-btn" class="mini-btn" type="button">Focus Camera</button>
+          <button id="inspector-reset-btn" class="mini-btn" type="button">Reset View</button>
+        </div>
+      </aside>
+
+      <!-- Live Recording Pill -->
+      <div id="recording-pill" class="recording-pill hidden">
+        <span class="rec-dot"></span>
+        <span id="recording-pill-label">REC 16:9</span>
+        <button id="stop-live-rec-btn" class="mini-btn danger" type="button">Stop &amp; Save</button>
+      </div>
+    </main>
+
+    <!-- ECE Benchtop Control Deck -->
+    <footer class="control-deck">
+      <div class="deck-row top-row">
+        <div class="mode-switch" role="group" aria-label="Mode selector">
+          <button id="mode-doc-btn" class="seg-btn active" type="button">Documentary</button>
+          <button id="mode-lab-btn" class="seg-btn" type="button">Interactive Lab</button>
+        </div>
+
+        <div class="transport-group">
+          <button id="play-pause-btn" class="ctrl-btn primary" type="button">Play</button>
+          <button id="restart-btn" class="ctrl-btn" type="button">Restart</button>
+          <button id="step-half-btn" class="ctrl-btn hidden" type="button" title="Advance exactly one half AC cycle">Step ½ Cycle</button>
+          <button id="reset-cam-btn" class="ctrl-btn hidden" type="button">Reset View</button>
+        </div>
+
+        <div class="param-group">
+          <label class="param-field">
+            <span>Vp</span>
+            <select id="vp-select">
+              <option value="5" selected>5 V</option>
+              <option value="8">8 V</option>
+              <option value="10">10 V</option>
+              <option value="12">12 V</option>
+              <option value="15">15 V</option>
+            </select>
+          </label>
+          <label class="param-field">
+            <span>Freq</span>
+            <select id="freq-select">
+              <option value="60" selected>60 Hz</option>
+              <option value="100">100 Hz</option>
+              <option value="200">200 Hz</option>
+            </select>
+          </label>
+          <label class="param-field">
+            <span>Load R1</span>
+            <select id="load-select">
+              <option value="1000000">1 MΩ (Open)</option>
+              <option value="100000" selected>100 kΩ (Lab)</option>
+              <option value="22000">22 kΩ (Med)</option>
+              <option value="4700">4.7 kΩ (Heavy)</option>
+            </select>
+          </label>
+          <label class="param-field">
+            <span>Speed</span>
+            <select id="speed-select">
+              <option value="0.25">0.25×</option>
+              <option value="0.5">0.5×</option>
+              <option value="1" selected>1.0×</option>
+              <option value="2">2.0×</option>
+            </select>
+          </label>
+          <label class="param-field">
+            <span>Multisim</span>
+            <input id="multisim-input" type="text" placeholder="Vout (V)" inputmode="decimal" aria-label="Multisim Vout (V)" />
+          </label>
+          <label class="param-field">
+            <span>Bench</span>
+            <input id="bench-input" type="text" placeholder="Vout (V)" inputmode="decimal" aria-label="Bench DMM Vout (V)" />
+          </label>
+        </div>
+
+        <button id="open-export-btn" class="ctrl-btn accent" type="button">Export 16:9 Video</button>
+      </div>
+
+      <div id="timeline-row" class="deck-row timeline-row">
+        <span id="time-readout" class="time-readout">00.0s / 73.0s</span>
+        <div class="scrubber-wrap">
+          <input id="timeline-slider" type="range" min="0" max="73" step="0.05" value="0" aria-label="Documentary timeline" />
+          <div id="act-markers" class="act-markers"></div>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- 16:9 Export Modal -->
+  <div id="export-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="export-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="export-modal-title">Export 16:9 ECE Lab Video</h2>
+        <button id="close-export-btn" class="icon-btn" type="button">×</button>
+      </div>
+      <p class="modal-desc">
+        Captures the pure 16:9 ECE laboratory workbench SVG stage (including Tektronix 475A CRT and DMM readings) directly via offscreen Canvas + MediaRecorder.
+      </p>
+
+      <div class="modal-options">
+        <label class="param-field">
+          <span>Resolution</span>
+          <select id="export-res-select">
+            <option value="1280x720" selected>1280 × 720 (720p HD 16:9)</option>
+            <option value="1920x1080">1920 × 1080 (1080p Full HD 16:9)</option>
+          </select>
+        </label>
+        <label class="param-field">
+          <span>Frame Rate</span>
+          <select id="export-fps-select">
+            <option value="24" selected>24 fps (Cinema)</option>
+            <option value="30">30 fps (Smooth)</option>
+          </select>
+        </label>
+      </div>
+
+      <div id="export-progress-box" class="export-progress hidden">
+        <div class="progress-track">
+          <div id="export-progress-fill" class="progress-fill"></div>
+        </div>
+        <span id="export-progress-text" class="progress-text">Preparing frames…</span>
+      </div>
+
+      <div id="export-status-msg" class="export-status"></div>
+
+      <div class="modal-actions">
+        <button id="export-doc-btn" class="ctrl-btn primary" type="button">Export Full Documentary (73 s)</button>
+        <button id="record-live-btn" class="ctrl-btn accent" type="button">Record Live View</button>
+        <button id="cancel-export-btn" class="ctrl-btn hidden" type="button">Cancel Export</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
