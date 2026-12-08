@@ -49,29 +49,42 @@ export class StageVideoRecorder {
     }
 
     const svgText = this.serializer.serializeToString(this.svg);
+    const loadFromSrc = (src) =>
+      new Promise((resolve, reject) => {
+        const img = new Image();
+        img.decoding = 'sync';
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error('SVG rasterization failed: load error'));
+        img.src = src;
+      });
+
     const svgBlob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' });
     const url = URL.createObjectURL(svgBlob);
-
+    let img;
     try {
-      const img = new Image();
-      img.decoding = 'sync';
-      await new Promise((resolve, reject) => {
-        img.onload = resolve;
-        img.onerror = (err) => reject(new Error(`SVG rasterization failed: ${err?.message || 'load error'}`));
-        img.src = url;
-      });
-      this.ctx.clearRect(0, 0, width, height);
-      this.ctx.drawImage(img, 0, 0, width, height);
+      img = await loadFromSrc(url);
+    } catch {
+      // Fallback to encoded data URI if a transient Chromium blob URL load hiccups at 30 fps.
+      await new Promise((r) => setTimeout(r, 10));
+      img = await loadFromSrc(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgText)}`);
     } finally {
       URL.revokeObjectURL(url);
     }
+    this.ctx.clearRect(0, 0, width, height);
+    this.ctx.drawImage(img, 0, 0, width, height);
   }
 
-  _createRecorder(fps, width) {
+  _createRecorder(fps, width, height) {
     const mimeType = getSupportedVideoMimeType();
     if (mimeType === null) {
       throw new Error('MediaRecorder API is not supported in this browser.');
     }
+
+    // Fresh canvas per recording avoids Chromium captureStream() producing 0 chunks after a prior stop().
+    this.canvas = document.createElement('canvas');
+    this.canvas.width = width;
+    this.canvas.height = height;
+    this.ctx = this.canvas.getContext('2d');
 
     const stream = this.canvas.captureStream(fps);
     const options = {
@@ -96,40 +109,58 @@ export class StageVideoRecorder {
     this.cancelRequested = true;
   }
 
-  async exportDocumentary({ duration, width = 1280, height = 720, fps = 24, onFrameStep, onProgress }) {
-    if (this.isRecording) return;
+  /**
+   * Records a scripted timeline in real time. Each frame samples the wall clock, so the
+   * file is always `duration` seconds long and stays locked to a voiceover; a slow machine
+   * drops frames instead of stretching the video.
+   */
+  async exportDocumentary({
+    duration,
+    width = 1280,
+    height = 720,
+    fps = 24,
+    filename = `voltage-tripler-documentary-${height}p`,
+    onFrameStep,
+    onProgress,
+  }) {
+    if (this.isRecording) return { exported: false, bytes: 0, mimeType: '' };
     this.isRecording = true;
     this.cancelRequested = false;
 
-    const totalFrames = Math.ceil(duration * fps);
     const frameMs = 1000 / fps;
-    const { recorder, stream, mimeType } = this._createRecorder(fps, width);
+    let recorder;
+    let stream;
+    let mimeType;
+    try {
+      ({ recorder, stream, mimeType } = this._createRecorder(fps, width, height));
+    } catch (err) {
+      this.isRecording = false;
+      throw err;
+    }
     this.mediaRecorder = recorder;
 
     const stoppedPromise = new Promise((resolve) => {
       recorder.onstop = resolve;
     });
 
-    // Draw initial frame before starting recorder.
-    onFrameStep(0);
-    await this.rasterizeSvgToCanvas(width, height);
-    recorder.start(250);
-
     try {
-      for (let frame = 0; frame <= totalFrames; frame += 1) {
+      // Draw the t = 0 frame before the recorder starts so the file opens on it.
+      onFrameStep(0);
+      await this.rasterizeSvgToCanvas(width, height);
+      recorder.start(250);
+      const t0 = performance.now();
+
+      for (;;) {
         if (this.cancelRequested) break;
-        const t0 = performance.now();
-        const docTime = Math.min(duration, frame / fps);
+        const frameStart = performance.now();
+        const docTime = Math.min(duration, (frameStart - t0) / 1000);
 
         onFrameStep(docTime);
         await this.rasterizeSvgToCanvas(width, height);
+        if (onProgress) onProgress(docTime / duration, docTime);
+        if (docTime >= duration) break;
 
-        if (onProgress) {
-          onProgress(frame / totalFrames, docTime);
-        }
-
-        const elapsed = performance.now() - t0;
-        const waitMs = Math.max(0, frameMs - elapsed);
+        const waitMs = frameMs - (performance.now() - frameStart);
         if (waitMs > 1) {
           await new Promise((r) => setTimeout(r, waitMs));
         }
@@ -137,8 +168,8 @@ export class StageVideoRecorder {
     } finally {
       if (recorder.state !== 'inactive') {
         recorder.stop();
+        await stoppedPromise;
       }
-      await stoppedPromise;
       stream.getTracks().forEach((tr) => tr.stop());
       this.isRecording = false;
       this.mediaRecorder = null;
@@ -147,7 +178,7 @@ export class StageVideoRecorder {
     if (!this.cancelRequested && this.chunks.length > 0) {
       const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
       const blob = new Blob(this.chunks, { type: mimeType });
-      triggerDownload(blob, `voltage-tripler-documentary-${height}p.${ext}`);
+      triggerDownload(blob, `${filename}.${ext}`);
       return { exported: true, bytes: blob.size, mimeType };
     }
     return { exported: false, bytes: 0, mimeType };
@@ -158,7 +189,7 @@ export class StageVideoRecorder {
     this.isRecording = true;
     this.cancelRequested = false;
 
-    const { recorder, stream, mimeType } = this._createRecorder(fps, width);
+    const { recorder, stream, mimeType } = this._createRecorder(fps, width, height);
     this.mediaRecorder = recorder;
     this._liveStream = stream;
     this._liveMimeType = mimeType;

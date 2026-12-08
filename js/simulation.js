@@ -87,19 +87,27 @@ const DEFAULT_PARAMS = {
   rLoad: 22000,
   phase0: Math.PI,
   stepsPerCycle: 240,
+  // 'none' | 'reversed-d2' (D2 inserted backwards) | 'reversed-c1' (electrolytic C1 inserted backwards)
+  faultMode: 'none',
 };
+
+// shortcut: a reverse-biased electrolytic is modeled as a fixed 100 Ω leakage path across C1, not a
+// dielectric-breakdown model; upgrade if the troubleshooting clip ever needs quantitative accuracy.
+const REVERSED_C1_LEAK_G = 1 / 100;
+// Oscilloscope can show up to 10 AC cycles (auto timebase rounds 5 cycles up to a 1-2-5 step).
+const HISTORY_CYCLES = 10.5;
 
 export class VoltageTriplerSimulation {
   constructor(options = {}) {
     this.params = { ...DEFAULT_PARAMS, ...options };
-    this.maxHistorySamples = Math.round(this.params.stepsPerCycle * 4.5);
+    this.maxHistorySamples = Math.round(this.params.stepsPerCycle * HISTORY_CYCLES);
     this.reset();
   }
 
   reset(options = {}) {
     if (Object.keys(options).length > 0) {
       this.params = { ...this.params, ...options };
-      this.maxHistorySamples = Math.round(this.params.stepsPerCycle * 4.5);
+      this.maxHistorySamples = Math.round(this.params.stepsPerCycle * HISTORY_CYCLES);
     }
 
     this.t = 0;
@@ -129,7 +137,12 @@ export class VoltageTriplerSimulation {
 
   setParams(partial) {
     this.params = { ...this.params, ...partial };
-    this.maxHistorySamples = Math.round(this.params.stepsPerCycle * 4.5);
+    this.maxHistorySamples = Math.round(this.params.stepsPerCycle * HISTORY_CYCLES);
+  }
+
+  // +1 normal, -1 when D2 is inserted backwards (anode at OUT+, cathode at B).
+  _d2Sign() {
+    return this.params.faultMode === 'reversed-d2' ? -1 : 1;
   }
 
   _computeSourceVoltage(time) {
@@ -152,26 +165,31 @@ export class VoltageTriplerSimulation {
     const iC3 = gc3 * (-vNeg - this.vC3);
     const iLoad = gLoad * (vPos - vNeg);
 
+    const s2 = this._d2Sign();
     const d1 = evaluateDiode(-vN1);
-    const d2 = evaluateDiode(vN1 - vPos);
+    const d2 = evaluateDiode(s2 * (vN1 - vPos));
     const d3 = evaluateDiode(vNeg - vVAC);
+    const iD2Node = s2 * d2.current; // B -> OUT+ direction; d(s·I(s·v))/dv = G, so J is unchanged
+
+    const gLeak = this.params.faultMode === 'reversed-c1' ? REVERSED_C1_LEAK_G : 0;
+    const iLeak = gLeak * (vN1 - vVAC); // B -> A, bypasses the dielectric so it never charges C1
 
     // KCL residuals (sum of currents leaving each node).
     const f = [
-      iSource - iC1 - d3.current,
-      iC1 - d1.current + d2.current,
-      iC2 - d2.current + iLoad,
+      iSource - iC1 - iLeak - d3.current,
+      iC1 + iLeak - d1.current + iD2Node,
+      iC2 - iD2Node + iLoad,
       -iC3 + d3.current - iLoad,
     ];
 
     const J = [
-      [gs + gc1 + d3.conductance, -gc1, 0, -d3.conductance],
-      [-gc1, gc1 + d1.conductance + d2.conductance, -d2.conductance, 0],
+      [gs + gc1 + gLeak + d3.conductance, -gc1 - gLeak, 0, -d3.conductance],
+      [-gc1 - gLeak, gc1 + gLeak + d1.conductance + d2.conductance, -d2.conductance, 0],
       [0, -d2.conductance, gc2 + d2.conductance + gLoad, -gLoad],
       [-d3.conductance, 0, -gLoad, gc3 + d3.conductance + gLoad],
     ];
 
-    return { f, J, iSource, iC1, iC2, iC3, iLoad, d1, d2, d3 };
+    return { f, J, iSource, iC1, iC2, iC3, iLoad, d1, d2, d3, iD2Node };
   }
 
   step(dt) {
@@ -214,7 +232,7 @@ export class VoltageTriplerSimulation {
     this.iC2 = assembled.iC2;
     this.iC3 = assembled.iC3;
     this.iD1 = assembled.d1.current;
-    this.iD2 = assembled.d2.current;
+    this.iD2 = assembled.iD2Node;
     this.iD3 = assembled.d3.current;
     this.iLoad = assembled.iLoad;
 
@@ -284,7 +302,8 @@ export class VoltageTriplerSimulation {
 
   getState() {
     const vd1 = -this.vN1;
-    const vd2 = this.vN1 - this.vPos;
+    const s2 = this._d2Sign();
+    const vd2 = s2 * (this.vN1 - this.vPos); // device anode-cathode bias
     const vd3 = this.vNeg - this.vVAC;
     const cycle = this.t * this.params.freq;
     const halfCycle =
@@ -314,6 +333,7 @@ export class VoltageTriplerSimulation {
       vp: this.params.vp,
       freq: this.params.freq,
       rLoad: this.params.rLoad,
+      faultMode: this.params.faultMode,
       vSource: this.vSource,
       vAC: this.vVAC,
       vN1: this.vN1,
@@ -338,7 +358,7 @@ export class VoltageTriplerSimulation {
       iLoad: this.iLoad,
       diodes: {
         D1: this._classifyDiode(vd1, this.iD1),
-        D2: this._classifyDiode(vd2, this.iD2),
+        D2: this._classifyDiode(vd2, s2 * this.iD2),
         D3: this._classifyDiode(vd3, this.iD3),
       },
       capacitors: {

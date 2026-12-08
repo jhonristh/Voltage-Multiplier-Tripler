@@ -7,6 +7,35 @@ function clamp(v, min, max) {
   return Math.max(min, Math.min(max, v));
 }
 
+export function easeInOutCubic(t) {
+  const x = clamp(t, 0, 1);
+  return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+}
+
+/**
+ * Frames the entire 1920x1080 composition (circuit rig + instrument row) so scripted
+ * presets like Segment C can zoom onto HUD instruments such as the oscilloscope.
+ */
+export class StageFramer {
+  constructor(stageGroup) {
+    this.group = stageGroup;
+  }
+
+  apply({ cx, cy, zoom }) {
+    const z = Math.max(1, zoom);
+    const x = clamp(cx, 960 / z, 1920 - 960 / z);
+    const y = clamp(cy, 540 / z, 1080 - 540 / z);
+    this.group.setAttribute(
+      'transform',
+      `translate(960, 540) scale(${z.toFixed(4)}) translate(${(-x).toFixed(2)}, ${(-y).toFixed(2)})`,
+    );
+  }
+
+  reset() {
+    this.group.removeAttribute('transform');
+  }
+}
+
 export class CameraController {
   constructor(worldGroup, svgElement) {
     this.worldGroup = worldGroup;

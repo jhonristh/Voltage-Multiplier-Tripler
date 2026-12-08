@@ -1,12 +1,12 @@
 :root {
-  --bg-deep: #0e1318;
-  --bg-panel: #171f27;
-  --border-subtle: #2c3a47;
-  --border-accent: #56e0c8;
-  --text-main: #eef4f8;
-  --text-muted: #93a7b8;
-  --accent-teal: #56e0c8;
-  --accent-amber: #e6a94c;
+  --bg-deep: #040b1d;
+  --bg-panel: #071636;
+  --border-subtle: #143061;
+  --border-accent: #00aeef;
+  --text-main: #eef6ff;
+  --text-muted: #93b4d8;
+  --accent-teal: #00aeef;
+  --accent-amber: #38bdf8;
   --danger: #e25b5b;
 }
 
@@ -42,8 +42,8 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #0a0e12;
-  border: 1px solid #263340;
+  background: #faf3e6;
+  border: 1px solid #143061;
   border-radius: 10px;
   overflow: hidden;
 }
@@ -190,8 +190,8 @@ body {
 }
 
 .seg-btn.active {
-  background: #1d3638;
-  color: var(--accent-teal);
+  background: #0b2252;
+  color: #08b2f5;
 }
 
 .transport-group,
@@ -204,9 +204,9 @@ body {
 
 .ctrl-btn,
 .mini-btn {
-  background: #1f2a34;
+  background: #0b1e45;
   color: var(--text-main);
-  border: 1px solid #354757;
+  border: 1px solid #1e3f7a;
   border-radius: 6px;
   padding: 5px 11px;
   font-size: 12px;
@@ -223,18 +223,30 @@ body {
 .ctrl-btn:hover,
 .mini-btn:hover {
   border-color: var(--accent-teal);
-  background: #273642;
+  background: #102a5c;
 }
 
 .ctrl-btn.primary {
-  background: #1a3f3a;
-  border-color: #3f9c8d;
-  color: #e2fff8;
+  background: #0082c8;
+  border-color: #00aeef;
+  color: #ffffff;
 }
 
 .ctrl-btn.accent {
-  border-color: var(--accent-amber);
-  color: #ffd794;
+  border-color: #00aeef;
+  color: #7dd3fc;
+}
+
+.ctrl-btn.active {
+  border-color: #00aeef;
+  color: #040b1d;
+  background: #00aeef;
+}
+
+.ctrl-btn:disabled,
+.param-field select:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .mini-btn.danger {
@@ -282,6 +294,33 @@ body {
 
 .timeline-row {
   gap: 14px;
+}
+
+.director-row {
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+  justify-content: flex-start;
+  gap: 12px;
+}
+
+.director-badge {
+  font-family: 'Consolas', monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #040b1d;
+  background: var(--accent-teal);
+  padding: 3px 8px;
+  border-radius: 4px;
+}
+
+.director-select-field {
+  flex: 1 1 280px;
+}
+
+.director-select-field select {
+  flex: 1;
+  min-width: 240px;
 }
 
 .time-readout {

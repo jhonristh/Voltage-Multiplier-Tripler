@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Voltage Multiplier: Tripler — ECE Laboratory Bench</title>
+  <title>Tripler Voltage Multiplier — Interactive Circuit Simulator</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -58,6 +58,7 @@
           <label class="param-field">
             <span>Vp</span>
             <select id="vp-select">
+              <option value="4.5">4.5 V</option>
               <option value="5" selected>5 V</option>
               <option value="8">8 V</option>
               <option value="10">10 V</option>
@@ -71,6 +72,7 @@
               <option value="60" selected>60 Hz</option>
               <option value="100">100 Hz</option>
               <option value="200">200 Hz</option>
+              <option value="15000">15 kHz</option>
             </select>
           </label>
           <label class="param-field">
@@ -101,7 +103,24 @@
           </label>
         </div>
 
-        <button id="open-export-btn" class="ctrl-btn accent" type="button">Export 16:9 Video</button>
+        <div class="transport-group">
+          <button id="preview-segc-btn" class="ctrl-btn" type="button" aria-pressed="false" title="Play the 60 s Segment C cut with its camera framing">Preview Segment C</button>
+          <button id="export-segc-btn" class="ctrl-btn accent" type="button" title="Record the 60 s Segment C cut at 1920×1080, 30 fps">Export Segment C (60s · 1080p)</button>
+          <button id="open-export-btn" class="ctrl-btn accent" type="button">Export 16:9 Video</button>
+        </div>
+      </div>
+
+      <div class="deck-row director-row" aria-label="Director Studio">
+        <span class="director-badge">DIRECTOR MODE</span>
+        <label class="param-field director-select-field">
+          <span>Clip</span>
+          <select id="director-clip-select"></select>
+        </label>
+        <div class="transport-group">
+          <button id="director-preview-btn" class="ctrl-btn" type="button" aria-pressed="false">Preview Clip</button>
+          <button id="director-export-btn" class="ctrl-btn accent" type="button">Export Selected Clip (1080p)</button>
+          <button id="director-batch-btn" class="ctrl-btn primary" type="button">Batch Render All Clips (1080p)</button>
+        </div>
       </div>
 
       <div id="timeline-row" class="deck-row timeline-row">
